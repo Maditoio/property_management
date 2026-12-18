@@ -513,7 +513,9 @@ export default function TenantDetailsPage() {
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
                   <h3 className="text-lg font-bold text-gray-900">Lease Documents</h3>
-                  <Shield size={18} className="text-green-600" title="Security Verified" />
+                  <span title="Security Verified">
+                    <Shield size={18} className="text-green-600" aria-hidden="true" />
+                  </span>
                 </div>
                 <button
                   onClick={() => setShowLeaseUploadModal(true)}

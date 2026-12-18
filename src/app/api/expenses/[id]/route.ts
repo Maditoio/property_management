@@ -5,7 +5,7 @@ import { prisma } from '@/lib/prisma'
 
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const session = await getServerSession(authOptions)
@@ -13,19 +13,20 @@ export async function PUT(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
+    const { id } = await params
     const userId = (session.user as any).id
     const body = await request.json()
 
     // Verify ownership
     const existing = await prisma.expense.findFirst({
-      where: { id: params.id, landlordId: userId }
+      where: { id, landlordId: userId }
     })
     if (!existing) {
       return NextResponse.json({ error: 'Expense not found' }, { status: 404 })
     }
 
     const expense = await prisma.expense.update({
-      where: { id: params.id },
+      where: { id },
       data: {
         description: body.description,
         amount: body.amount ? parseFloat(body.amount) : undefined,
@@ -53,7 +54,7 @@ export async function PUT(
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const session = await getServerSession(authOptions)
@@ -61,18 +62,19 @@ export async function DELETE(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
+    const { id } = await params
     const userId = (session.user as any).id
 
     // Verify ownership
     const existing = await prisma.expense.findFirst({
-      where: { id: params.id, landlordId: userId }
+      where: { id, landlordId: userId }
     })
     if (!existing) {
       return NextResponse.json({ error: 'Expense not found' }, { status: 404 })
     }
 
     await prisma.expense.delete({
-      where: { id: params.id }
+      where: { id }
     })
 
     return NextResponse.json({ success: true })
