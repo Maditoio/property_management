@@ -1,0 +1,439 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  LANDLORD
+  SUPER_ADMIN
+}
+
+enum PaymentStatus {
+  PAID
+  PARTIALLY_PAID
+  LATE
+  UNPAID
+}
+
+enum PaymentType {
+  RENT
+  DEPOSIT
+  OTHER
+}
+
+enum TenantStatus {
+  ACTIVE
+  INACTIVE
+  EVICTED
+}
+
+enum PaymentFrequency {
+  MONTHLY
+  QUARTERLY      // 3 months
+  SEMI_ANNUALLY  // 6 months
+  ANNUALLY       // 12 months
+  BIANNUALLY     // 24 months
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  emailEncrypted String   @default("")  // Encrypted email for backup
+  emailHash     String    @default("")  // Hash for searching
+  password      String
+  name          String
+  phone         String?   
+  phoneEncrypted String   @default("")  // Encrypted phone
+  phoneHash     String    @default("")  // Hash for searching
+  role          UserRole  @default(LANDLORD)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  
+  properties    Property[]
+  notifications Notification[]
+  apiKeys       ApiKey[]
+  expenses      Expense[]      @relation("UserExpenses")
+  dashboardMetrics DashboardMetrics[]
+  
+  @@map("users")
+}
+
+model Property {
+  id              String   @id @default(cuid())
+  name            String
+  address         String
+  addressEncrypted String @default("")  // Encrypted address
+  streetAddress   String?
+  city            String?
+  postalCode      String?
+  country         String?
+  type            String   // house, apartment, building, commercial
+  yearBuilt       Int?
+  totalArea       Float?   // Total area in sqft
+  numberOfFloors  Int?     // For apartments/buildings
+  numberOfBlocks  Int?     // For buildings
+  description     String?
+  imageData       Bytes?
+  imageType       String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  landlordId      String
+  landlord        User     @relation(fields: [landlordId], references: [id], onDelete: Cascade)
+  
+  units           Unit[]
+  expenses        Expense[]
+  
+  @@map("properties")
+  @@index([landlordId])
+}
+
+model Unit {
+  id              String   @id @default(cuid())
+  name            String   // Unit number/name
+  monthlyRent     Float
+  deposit         Float
+  waterCost       Float    @default(0)
+  electricityCost Float    @default(0)
+  levies          Float    @default(0)
+  size            Int?     // Square footage
+  bedrooms        Int?
+  bathrooms       Int?
+  floor           String?  // Floor label (Ground Floor, Floor 1, Floor 2, etc.)
+  blockSection    String?  // Block/section name (for buildings)
+  status          String   @default("available") // available, occupied, maintenance
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  propertyId      String
+  property        Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  
+  tenants         Tenant[]
+  payments        Payment[]
+  notes           Note[]
+  expenses        Expense[]
+  
+  @@map("units")
+  @@index([propertyId])
+  @@index([status])
+}
+
+model Tenant {
+  id           String       @id @default(cuid())
+  fullName     String
+  fullNameEncrypted String @default("")  // Encrypted full name
+  fullNameHash String    @default("")  // Hash for searching
+  phone        String
+  phoneEncrypted String  @default("")  // Encrypted phone
+  phoneHash    String   @default("")  // Hash for searching
+  whatsappEnabled Boolean @default(false) // Enable WhatsApp notifications
+  email        String?
+  emailEncrypted String  @default("")  // Encrypted email
+  emailHash    String   @default("")  // Hash for searching
+  idNumber     String?
+  idNumberEncrypted String @default("")  // Encrypted ID
+  idNumberHash String   @default("")  // Hash for searching
+  passportNo   String?
+  passportNoEncrypted String @default("")  // Encrypted passport
+  passportNoHash String  @default("")  // Hash for searching
+  documentType String?      // passport, national_id, carte_electeur, drivers_license, etc.
+  
+  leaseStart   DateTime
+  leaseEnd     DateTime
+  rentDueDay   Int          // Day of month (1-31)
+  
+  paymentFrequency     PaymentFrequency @default(MONTHLY)
+  advancePaymentMonths Int              @default(1)  // How many months covered per payment
+  
+  // Verification system
+  verificationEnabled  Boolean          @default(true)   // Allow public verification
+  verificationCode     String?          @unique          // Unique code for tenant lookup (e.g., TEN-ABC123)
+  
+  status       TenantStatus @default(ACTIVE)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  
+  unitId       String
+  unit         Unit         @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  
+  payments     Payment[]
+  notes        Note[]
+  score        TenantScore?
+  leaseDocuments LeaseDocument[]
+  
+  @@map("tenants")
+  @@index([unitId])
+  @@index([status])
+  @@index([leaseStart])
+  @@index([leaseEnd])
+}
+
+model Payment {
+  id              String        @id @default(cuid())
+  type            PaymentType   @default(RENT)
+  dueDate         DateTime
+  paidDate        DateTime?
+  amountDue       Float
+  amountPaid      Float         @default(0)
+  status          PaymentStatus @default(UNPAID)
+  daysLate        Int           @default(0)
+  notes           String?
+  
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  
+  tenantId        String
+  tenant          Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  
+  unitId          String
+  unit            Unit          @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  
+  @@map("payments")
+  @@index([tenantId])
+  @@index([unitId])
+  @@index([status])
+  @@index([dueDate])
+}
+
+model Note {
+  id          String   @id @default(cuid())
+  content     String
+  type        String   // note, maintenance, incident
+  imageUrl    String?  // Optional image attachment
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  tenantId    String?
+  tenant      Tenant?  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  
+  unitId      String?
+  unit        Unit?    @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  
+  @@map("notes")
+  @@index([tenantId])
+  @@index([unitId])
+}
+
+// Silent tenant scoring system
+model TenantScore {
+  id                  String   @id @default(cuid())
+  
+  // Calculated metrics
+  onTimePaymentRate   Float    @default(0) // Percentage
+  latePaymentCount    Int      @default(0)
+  averageDaysLate     Float    @default(0)
+  totalPayments       Int      @default(0)
+  consistencyScore    Float    @default(0) // 0-100
+  riskScore           Float    @default(50) // 0-100 (lower is better)
+  
+  // Trend analysis
+  improving           Boolean  @default(true)
+  recentLateCount     Int      @default(0) // Last 3 months
+  
+  lastCalculated      DateTime @default(now())
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  
+  tenantId            String   @unique
+  tenant              Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  
+  @@map("tenant_scores")
+  @@index([riskScore])
+  @@index([onTimePaymentRate])
+}
+model Notification {
+  id          String   @id @default(cuid())
+  type        String   // rent_reminder, late_payment, lease_expiry
+  message     String
+  sent        Boolean  @default(false)
+  sentAt      DateTime?
+  scheduledFor DateTime
+  
+  recipientEmail String?
+  recipientEmailEncrypted String @default("")  // Encrypted email
+  recipientPhone String?
+  recipientPhoneEncrypted String @default("")  // Encrypted phone
+  
+  createdAt   DateTime @default(now())
+  
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("notifications")
+  @@index([sent])
+  @@index([scheduledFor])
+}
+
+model LeaseDocument {
+  id              String   @id @default(cuid())
+  fileName        String   // Original file name
+  filePath        String   // Path to stored PDF file
+  fileSize        Int      // File size in bytes
+  fileHash        String?  // SHA-256 hash for integrity verification
+  securityScanned Boolean  @default(false) // Whether security scan was performed
+  scannedAt       DateTime? // When security scan was completed
+  uploadedAt      DateTime @default(now())
+  documentType    String   @default("lease") // lease, addendum, amendment, etc.
+  notes           String?  // Optional notes about the document
+  
+  tenantId        String
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  @@map("lease_documents")
+  @@index([tenantId])
+  @@index([uploadedAt])
+  @@index([securityScanned])
+}
+
+
+model ApiKey {
+  id          String   @id @default(cuid())
+  name        String   // Friendly name for the API key
+  key         String   @unique // The actual API key
+  isActive    Boolean  @default(true)
+  lastUsedAt  DateTime?
+  expiresAt   DateTime?
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("api_keys")
+  @@index([key])
+  @@index([userId])
+}
+
+model PaymentEmailQueue {
+  id              String        @id @default(cuid())
+  paymentId       String
+  tenantId        String
+  tenantName      String
+  tenantEmail     String
+  propertyName    String
+  unitName        String
+  amountPaid      Float
+  paidDate        DateTime
+  paymentType     String        // RENT, DEPOSIT, OTHER
+  receiptNumber   String
+  
+  status          String        @default("PENDING")  // PENDING, SENT, FAILED
+  attempts        Int           @default(0)
+  lastAttemptAt   DateTime?
+  nextRetryAt     DateTime      @default(now())
+  error           String?
+  
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  
+  @@map("payment_email_queue")
+  @@index([status])
+  @@index([nextRetryAt])
+  @@index([tenantId])
+}
+
+model Setting {
+  id          String   @id @default(cuid())
+  key         String   @unique // e.g., "whatsapp_config", "email_config"
+  value       String?  // JSON string with configuration
+  encrypted   Boolean  @default(false) // Whether value is encrypted
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@map("settings")
+  @@index([key])
+}
+
+enum ExpenseCategory {
+  MAINTENANCE
+  REPAIRS
+  UTILITIES
+  INSURANCE
+  PROPERTY_TAX
+  MORTGAGE
+  MANAGEMENT_FEE
+  CLEANING
+  LANDSCAPING
+  LEGAL
+  MARKETING
+  SUPPLIES
+  OTHER
+}
+
+model Expense {
+  id              String          @id @default(cuid())
+  description     String
+  amount          Float
+  category        ExpenseCategory
+  date            DateTime
+  vendor          String?
+  receiptUrl      String?
+  notes           String?
+  isRecurring     Boolean         @default(false)
+  recurringDay    Int?
+  
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  
+  propertyId      String?
+  property        Property?       @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  
+  unitId          String?
+  unit            Unit?           @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  
+  landlordId      String
+  landlord        User            @relation(name: "UserExpenses", fields: [landlordId], references: [id], onDelete: Cascade)
+  
+  @@map("expenses")
+  @@index([landlordId])
+  @@index([propertyId])
+  @@index([category])
+  @@index([date])
+}
+
+// Pre-computed dashboard metrics for performance
+model DashboardMetrics {
+  id              String   @id @default(cuid())
+  userId          String
+  month           DateTime // First day of month (YYYY-MM-01)
+  
+  // Core stats
+  totalProperties Int      @default(0)
+  totalUnits      Int      @default(0)
+  activeTenants   Int      @default(0)
+  
+  // Financial metrics
+  totalDue        Float    @default(0)
+  totalCollected  Float    @default(0)
+  totalOutstanding Float   @default(0)
+  totalExpenses   Float    @default(0)
+  netIncome       Float    @default(0)
+  
+  // Payment metrics
+  latePaymentsCount Int    @default(0)
+  onTimePaymentsCount Int  @default(0)
+  paymentRate     Float    @default(0) // Percentage
+  
+  calculatedAt    DateTime @default(now())
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@map("dashboard_metrics")
+  @@unique([userId, month])
+  @@index([userId])
+  @@index([month])
+}
