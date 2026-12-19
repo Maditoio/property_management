@@ -1,6 +1,21 @@
+import { Resend } from 'resend'
+
+let resendClient: Resend | null = null
+
+function getResend(): Resend {
+  if (!resendClient) {
+    const apiKey = process.env.RESEND_API_KEY
+    if (!apiKey) {
+      throw new Error('RESEND_API_KEY is not configured')
+    }
+    resendClient = new Resend(apiKey)
+  }
+  return resendClient
+}
+
 export async function sendWelcomeEmail({ name, email }: { name: string; email: string }) {
   try {
-    const result = await resend.emails.send({
+    const result = await getResend().emails.send({
       from: 'KinQuest <onboarding@resend.dev>',
       to: email,
       subject: 'Welcome to KinQuest Property Management!',
@@ -48,9 +63,6 @@ export async function sendWelcomeEmail({ name, email }: { name: string; email: s
     throw error
   }
 }
-import { Resend } from 'resend'
-
-const resend = new Resend(process.env.RESEND_API_KEY)
 
 export interface PaymentReminderData {
   tenantName: string
@@ -117,7 +129,7 @@ export async function sendPaymentReminder(data: PaymentReminderData) {
       ? `${data.monthsCovered} months covered`
       : '1 month covered'
 
-    const result = await resend.emails.send({
+    const result = await getResend().emails.send({
       from: 'KinQuest <onboarding@resend.dev>',
       to: data.tenantEmail,
       subject: `Rent Payment Reminder - ${data.propertyName}`,
@@ -219,7 +231,7 @@ export async function sendPaymentConfirmation(data: PaymentConfirmationData) {
     const paymentTypeLabel = data.paymentType === 'DEPOSIT' ? 'Security Deposit' : 
                              data.paymentType === 'RENT' ? 'Rent Payment' : 'Payment'
 
-    const result = await resend.emails.send({
+    const result = await getResend().emails.send({
       from: 'KinQuest <onboarding@resend.dev>',
       to: data.tenantEmail,
       subject: `Payment Confirmation - ${paymentTypeLabel}`,
@@ -321,7 +333,7 @@ export async function sendLatePaymentNotification(data: LatePaymentNotificationD
       currency: 'USD',
     }).format(data.amountDue)
 
-    const result = await resend.emails.send({
+    const result = await getResend().emails.send({
       from: 'KinQuest <onboarding@resend.dev>',
       to: data.landlordEmail,
       subject: `🚨 Late Payment Alert - ${data.tenantName} (${data.daysLate} days late)`,
@@ -457,7 +469,7 @@ export async function sendPaymentReceipt(data: ReceiptEmailData) {
     const paymentTypeLabel = data.paymentType === 'DEPOSIT' ? 'Security Deposit' : 
                              data.paymentType === 'RENT' ? 'Rent Payment' : 'Payment'
 
-    const result = await resend.emails.send({
+    const result = await getResend().emails.send({
       from: 'KinQuest <onboarding@resend.dev>',
       to: data.tenantEmail,
       subject: `Payment Receipt - ${paymentTypeLabel} (${data.receiptNumber})`,
