@@ -110,10 +110,10 @@ export async function POST(request: NextRequest) {
     // Only include optional fields if they have values
     if (postalCode) propertyData.postalCode = postalCode
     if (country) propertyData.country = country
-    if (yearBuilt) propertyData.yearBuilt = yearBuilt
-    if (totalArea) propertyData.totalArea = totalArea
-    if (numberOfFloors) propertyData.numberOfFloors = numberOfFloors
-    if (numberOfBlocks) propertyData.numberOfBlocks = numberOfBlocks
+    if (yearBuilt) propertyData.yearBuilt = parseInt(String(yearBuilt), 10)
+    if (totalArea) propertyData.totalArea = parseFloat(String(totalArea))
+    if (numberOfFloors) propertyData.numberOfFloors = parseInt(String(numberOfFloors), 10)
+    if (numberOfBlocks) propertyData.numberOfBlocks = parseInt(String(numberOfBlocks), 10)
 
     // Add units if they exist
     if (unitsToCreate && unitsToCreate.length > 0) {
@@ -122,7 +122,9 @@ export async function POST(request: NextRequest) {
           name: unit.name,
           monthlyRent: unit.monthlyRent ? parseFloat(unit.monthlyRent) : 0,
           deposit: unit.deposit ? parseFloat(unit.deposit) : 0,
-          floor: unit.floor ? parseInt(unit.floor) : undefined,
+          floor: unit.floor != null && String(unit.floor).trim() !== ''
+            ? String(unit.floor).trim()
+            : undefined,
           blockSection: unit.blockSection || undefined,
           bedrooms: unit.bedrooms ? parseInt(unit.bedrooms) : undefined,
           bathrooms: unit.bathrooms ? parseInt(unit.bathrooms) : undefined,
